@@ -1,0 +1,214 @@
+{% extends "layout.html" %}
+{% block title %}Dashboard – SecureTransfer{% endblock %}
+
+{% block content %}
+<div class="dashboard">
+
+  <!-- Header -->
+  <div class="dash-header">
+    <div>
+      <h1>Dashboard</h1>
+      <p class="subtitle">Secure file exchange for <strong>{{ session.username }}</strong></p>
+    </div>
+    <div class="key-status {% if has_key %}key-ok{% else %}key-missing{% endif %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 11-7.778 7.778 5.5 5.5 0 017.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>
+      </svg>
+      <span>{% if has_key %}Private Key Loaded{% else %}No Private Key{% endif %}</span>
+    </div>
+  </div>
+
+  <!-- Key Status Warning -->
+  {% if not has_key %}
+  <div class="key-warning-panel">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0zM12 9v4M12 17h.01"/></svg>
+    <div>
+      <strong>Private Key Required</strong>
+      <p>To upload or download files, your RSA private key must be loaded. Paste it below.</p>
+    </div>
+    <form method="POST" action="{{ url_for('upload_private_key') }}" class="key-form">
+      <textarea name="private_key_pem" placeholder="-----BEGIN RSA PRIVATE KEY-----&#10;...&#10;-----END RSA PRIVATE KEY-----"></textarea>
+      <button type="submit" class="btn btn-accent btn-sm">Load Key</button>
+    </form>
+  </div>
+  {% endif %}
+
+  <div class="dash-grid">
+    <!-- Upload Panel -->
+    <div class="card upload-card">
+      <div class="card-header">
+        <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/>
+          <path d="M20.39 18.39A5 5 0 0018 9h-1.26A8 8 0 103 16.3"/>
+        </svg>
+        <h2>Send File Securely</h2>
+      </div>
+      <form id="uploadForm" enctype="multipart/form-data">
+        <div class="form-group">
+          <label>Recipient</label>
+          <select name="recipient_id" id="recipientSelect" required>
+            <option value="">— Select recipient —</option>
+            {% for u in all_users %}
+            <option value="{{ u.id }}">{{ u.username }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="file-drop-zone" id="dropZone">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M9 13l3-3 3 3M12 10v9"/><path d="M7.003 10.506a7 7 0 1113.494-.5L20 10a5 5 0 01-5 5H6a4 4 0 01-.997-7.494z"/>
+          </svg>
+          <p>Drag & drop or <label for="fileInput" class="file-label">browse file</label></p>
+          <small id="fileNameDisplay">No file chosen</small>
+          <input type="file" id="fileInput" name="file" class="sr-only" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-full" {% if not has_key %}disabled{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          Encrypt & Send
+        </button>
+      </form>
+      <!-- Upload Logs -->
+      <div class="process-log" id="uploadLog" style="display:none">
+        <h4>🔐 Security Process Log</h4>
+        <div class="log-entries" id="uploadLogEntries"></div>
+      </div>
+    </div>
+
+    <!-- Crypto Info Panel -->
+    <div class="card info-card">
+      <div class="card-header">
+        <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>
+        </svg>
+        <h2>Security Architecture</h2>
+      </div>
+      <div class="crypto-flow">
+        <div class="flow-step">
+          <div class="flow-num">1</div>
+          <div>
+            <strong>Hash (SHA-256)</strong>
+            <p>Compute the file's fingerprint for integrity checks</p>
+          </div>
+        </div>
+        <div class="flow-arrow">↓</div>
+        <div class="flow-step">
+          <div class="flow-num">2</div>
+          <div>
+            <strong>Sign (RSA-PSS)</strong>
+            <p>Sender signs the hash with their private key</p>
+          </div>
+        </div>
+        <div class="flow-arrow">↓</div>
+        <div class="flow-step">
+          <div class="flow-num">3</div>
+          <div>
+            <strong>Encrypt (AES-256-GCM)</strong>
+            <p>File encrypted with a random symmetric key</p>
+          </div>
+        </div>
+        <div class="flow-arrow">↓</div>
+        <div class="flow-step">
+          <div class="flow-num">4</div>
+          <div>
+            <strong>Key Wrap (RSA-OAEP)</strong>
+            <p>AES key encrypted with recipient's public key</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Incoming Files -->
+  <div class="card files-card">
+    <div class="card-header">
+      <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <polyline points="8 16 12 12 16 16"/><line x1="12" y1="12" x2="12" y2="21"/>
+        <path d="M20.39 18.39A5 5 0 0018 9h-1.26A8 8 0 103 16.3"/>
+      </svg>
+      <h2>Incoming Files <span class="count-badge">{{ incoming|length }}</span></h2>
+    </div>
+    {% if incoming %}
+    <div class="file-table-wrap">
+      <table class="file-table">
+        <thead>
+          <tr><th>Filename</th><th>From</th><th>Uploaded</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for f in incoming %}
+          <tr data-file-id="{{ f.id }}">
+            <td>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="file-icon"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6z"/><polyline points="14 2 14 8 20 8"/></svg>
+              {{ f.original_filename }}
+            </td>
+            <td><span class="user-pill">{{ f.sender_name }}</span></td>
+            <td class="mono-sm">{{ f.uploaded_at }}</td>
+            <td class="actions">
+              <button class="btn btn-outline btn-sm verify-btn" data-file-id="{{ f.id }}" {% if not has_key %}disabled{% endif %}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                Verify &amp; Info
+              </button>
+              <a href="{{ url_for('download', file_id=f.id) }}" class="btn btn-primary btn-sm {% if not has_key %}disabled-link{% endif %}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+                Download
+              </a>
+            </td>
+          </tr>
+          <!-- Inline log row -->
+          <tr class="log-row" id="log-row-{{ f.id }}" style="display:none">
+            <td colspan="4">
+              <div class="process-log">
+                <h4>🔐 Security Verification Log</h4>
+                <div class="log-entries" id="log-entries-{{ f.id }}"></div>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"/></svg>
+      <p>No files received yet.</p>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Sent Files -->
+  <div class="card files-card">
+    <div class="card-header">
+      <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+      </svg>
+      <h2>Sent Files <span class="count-badge">{{ sent|length }}</span></h2>
+    </div>
+    {% if sent %}
+    <div class="file-table-wrap">
+      <table class="file-table">
+        <thead>
+          <tr><th>Filename</th><th>To</th><th>Uploaded</th><th>Hash (SHA-256)</th></tr>
+        </thead>
+        <tbody>
+          {% for f in sent %}
+          <tr>
+            <td>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="file-icon"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6z"/><polyline points="14 2 14 8 20 8"/></svg>
+              {{ f.original_filename }}
+            </td>
+            <td><span class="user-pill">{{ f.recipient_name }}</span></td>
+            <td class="mono-sm">{{ f.uploaded_at }}</td>
+            <td class="mono-sm hash-cell" title="{{ f.file_hash }}">{{ f.file_hash[:16] }}...</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+      <p>No files sent yet.</p>
+    </div>
+    {% endif %}
+  </div>
+
+</div>
+{% endblock %}
