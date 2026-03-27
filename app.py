@@ -93,10 +93,11 @@ def login():
             user = db.get_user_by_username(username)
             session["user_id"] = user["id"]
             session["username"] = user["username"]
-            # Store private key in session (demo only – in production, give it to user)
+            # Store private key in session and flag for download
             session["private_key_pem"] = private_pem.decode()
+            session["download_key_pem"] = private_pem.decode()
             flash(
-                "Account created successfully! Your private key is stored in your session.",
+                "Account created successfully! Please save your private key to a secure location.",
                 "success",
             )
             return redirect(url_for("dashboard"))
@@ -126,10 +127,19 @@ def logout():
 @login_required
 def upload_private_key():
     """Allow user to load their private key into the session."""
-    pem_data = request.form.get("private_key_pem", "").strip()
+    pem_data = ""
+    if "private_key_file" in request.files:
+        file = request.files["private_key_file"]
+        if file.filename:
+            pem_data = file.read().decode("utf-8", errors="ignore").strip()
+    
+    if not pem_data:
+        pem_data = request.form.get("private_key_pem", "").strip()
+
     if not pem_data:
         flash("No private key provided.", "danger")
         return redirect(url_for("dashboard"))
+        
     try:
         load_private_key(pem_data.encode())  # validate
         session["private_key_pem"] = pem_data
@@ -148,12 +158,14 @@ def dashboard():
     sent = db.get_sent_files(user_id)
     all_users = [u for u in db.get_all_users() if u["id"] != user_id]
     has_key = "private_key_pem" in session
+    download_key_pem = session.pop("download_key_pem", None)
     return render_template(
         "dashboard.html",
         incoming=incoming,
         sent=sent,
         all_users=all_users,
         has_key=has_key,
+        download_key_pem=download_key_pem,
     )
 
 

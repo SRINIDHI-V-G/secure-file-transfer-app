@@ -26,7 +26,10 @@
       <strong>Private Key Required</strong>
       <p>To upload or download files, your RSA private key must be loaded. Paste it below.</p>
     </div>
-    <form method="POST" action="{{ url_for('upload_private_key') }}" class="key-form">
+    <form method="POST" action="{{ url_for('upload_private_key') }}" class="key-form" enctype="multipart/form-data">
+      <div style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: -4px;">Upload .pem file:</div>
+      <input type="file" name="private_key_file" accept=".pem,.txt" style="font-size: 0.85rem;" />
+      <div style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 4px; margin-bottom: -4px;">Or paste key here:</div>
       <textarea name="private_key_pem" placeholder="-----BEGIN RSA PRIVATE KEY-----&#10;...&#10;-----END RSA PRIVATE KEY-----"></textarea>
       <button type="submit" class="btn btn-accent btn-sm">Load Key</button>
     </form>
@@ -211,4 +214,20 @@
   </div>
 
 </div>
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    {% if download_key_pem %}
+    const pemContent = {{ download_key_pem | tojson }};
+    const blob = new Blob([pemContent], { type: 'application/x-pem-file' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.style.display = 'none';
+    a.href = url;
+    a.download = '{{ session.username }}_private_key.pem';
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(url);
+    {% endif %}
+  });
+</script>
 {% endblock %}
